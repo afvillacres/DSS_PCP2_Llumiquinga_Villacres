@@ -78,13 +78,13 @@ function Invoke-Db {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $output = & docker compose -f (Join-Path $repoRoot 'docker-compose.yml') --project-directory $repoRoot exec -T $Service `
+        $output = & docker compose -f (Join-Path $repoRoot 'compose.yaml') --project-directory $repoRoot exec -T $Service `
             psql -U $User -d $Database -v ON_ERROR_STOP=1 -tAc $Sql 2>&1
         $exitCode = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $previous
     }
-    return [pscustomobject]@{ ExitCode = $exitCode; Output = (($output | ForEach-Object { "$_" }) -join "`n") }
+    return [pscustomobject]@{ ExitCode = $exitCode; Output = ((($output | ForEach-Object { "$_" }) -join "`n") -replace '\$argon2(id|i|d)\$v=\d+\$[a-z0-9=,]+(\$[^,\s)]*)*', '[hash-oculto]') }
 }
 
 function Test-DbReject {

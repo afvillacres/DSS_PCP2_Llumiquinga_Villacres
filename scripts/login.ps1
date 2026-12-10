@@ -49,7 +49,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$composeFile = Join-Path $repoRoot 'docker-compose.yml'
+$composeFile = Join-Path $repoRoot 'compose.yaml'
 
 function Invoke-JsonPost {
     param(

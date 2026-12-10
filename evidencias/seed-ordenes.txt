@@ -1,0 +1,14 @@
+# Seed de órdenes (servicio orders-seed)
+Orden 195ca801-87ed-4ff2-a21c-eace37bb5e01 cliente=mgomez total=116.80 estado=PENDIENTE
+Orden 3da710c7-0ad8-4893-9804-ee6a028a604b cliente=lcastro total=275.48 estado=APROBADA
+Orden 62f3f650-42a3-4148-a35d-c52cea92cd69 cliente=cvega total=1200.00 estado=RECHAZADA
+Seed de órdenes cargado: 3 órdenes de ejemplo.
+
+# Órdenes de ejemplo en order_db (coherentes con user_db y product_db)
+   customer_email    |  status   |  total  | items | suma_items |         detalle          
+---------------------+-----------+---------+-------+------------+--------------------------
+ mgomez@example.com  | PENDIENTE |  116.80 |     2 |     116.80 | PROD-002 x2, PROD-003 x1
+ lcastro@example.com | APROBADA  |  275.48 |     2 |     275.48 | PROD-004 x1, PROD-005 x2
+ cvega@example.com   | RECHAZADA | 1200.00 |     1 |    1200.00 | PROD-001 x1
+(3 rows)
+

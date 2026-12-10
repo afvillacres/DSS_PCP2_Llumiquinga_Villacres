@@ -1,0 +1,73 @@
+
+=== 1. Salud de los servicios ===
+PASS  Salud users
+PASS  Salud products
+PASS  Salud orders
+
+=== 2. Login con 2FA ===
+[login] Paso 1 OK. challengeId=3ccd8adf-60da-4834-99fe-5fd0df9a2e7a destino=m***@example.com
+[login] Codigo 2FA leido de los logs: 273549
+[login] Paso 2 OK. Token emitido para mgomez roles=CLIENTE
+PASS  Login 2FA cliente (mgomez)
+[login] Paso 1 OK. challengeId=7b58af43-4102-41fd-b128-da5e4c75f870 destino=j***@example.com
+[login] Codigo 2FA leido de los logs: 799977
+[login] Paso 2 OK. Token emitido para jperez roles=ADMIN
+PASS  Login 2FA administrador (jperez)
+[login] Paso 1 OK. challengeId=2a1f2a6d-1506-43e8-bbce-8fc345cc79df destino=a***@example.com
+[login] Codigo 2FA leido de los logs: 129732
+[login] Paso 2 OK. Token emitido para amendoza roles=OPERADOR
+PASS  Login 2FA operador (amendoza)
+
+=== 3. Catalogo de productos ===
+PASS  Cliente lista productos
+PASS  Producto elegido: PROD-001 stock=10 precio=1200.00
+PASS  Cliente NO puede crear productos (403)
+PASS  Administrador NO puede alterar precios/productos (403)
+
+=== 4. Ordenes: creacion, aprobacion y restricciones ===
+PASS  Cliente crea pedido 819dbbd4-631c-4d35-8a90-239180f6ea54 total=1200.00 estado=PENDIENTE
+PASS  Administrador NO puede crear pedidos (403)
+PASS  Operador NO puede crear pedidos (403)
+PASS  Cliente NO puede aprobar pedidos (403)
+PASS  Operador aprueba el pedido 819dbbd4-631c-4d35-8a90-239180f6ea54
+PASS  Administrador NO puede aprobar pedidos (403)
+PASS  Pedido pendiente adicional d148c3bb-8a00-48a0-b4c4-90f6f1bb3879
+
+=== 5. Separacion de responsabilidades ===
+PASS  Operador NO puede listar usuarios (403)
+PASS  Cliente NO puede listar usuarios (403)
+PASS  Operador NO puede consultar la auditoria de usuarios (403)
+
+=== 6. Escalada de privilegios ===
+PASS  Admin consulta su perfil
+PASS  Admin lista usuarios
+PASS  Admin lista roles
+PASS  Admin NO puede auto-asignarse CLIENTE (403)
+PASS  Admin NO puede promover un cliente a ADMIN (403)
+
+=== 7. Registro con correo falso ===
+PASS  Registro con example.com rechazado (400)
+
+=== 8. Defensa en profundidad: PostgreSQL ===
+PASS  BD: total del pedido es inmutable
+      DB: CONTEXT:  PL/pgSQL function secure_shop_orders_guard_update() line 10 at RAISE
+PASS  BD: items de pedido aprobado son inmutables
+      DB: CONTEXT:  PL/pgSQL function secure_shop_order_items_guard() line 21 at RAISE
+PASS  BD: auditoria de pedidos es append-only
+      DB: CONTEXT:  PL/pgSQL function secure_shop_order_audit_immutable() line 3 at RAISE
+PASS  BD: cliente no puede autoaprobar su pedido
+      DB: CONTEXT:  PL/pgSQL function secure_shop_orders_guard_update() line 19 at RAISE
+PASS  BD: customer_role ADMIN prohibido
+      DB: DETAIL:  Failing row contains (null, f04e0071-5bab-43b6-a9f6-95b24e0431d9, admin@correo.com, ADMIN, PENDIENTE, 10.00, USD, null, null, null, null, 2026-12-10 23:51:28.000576+00, 2026-12-10 23:51:28.000576+00, 1).
+PASS  BD: total negativo prohibido
+      DB: DETAIL:  Failing row contains (null, 8dc36300-ca8f-4cb5-a385-8c4e4c5a17ad, cliente@correo.com, CLIENTE, PENDIENTE, -5.00, USD, null, null, null, null, 2026-12-10 23:51:28.517604+00, 2026-12-10 23:51:28.517604+00, 1).
+PASS  BD: auditoria de usuarios es append-only
+      DB: CONTEXT:  PL/pgSQL function secure_shop_audit_immutable() line 3 at RAISE
+PASS  BD: correo invalido rechazado por CHECK
+      DB: DETAIL:  Failing row contains (9399e030-e1ea-4a5b-9b7a-93361af1ba07, 1712345675, Juan Carlos, Pérez López, 1990-05-15, jperez, no-es-correo, 0991000001, null, [hash-oculto], t, t, 0, 2, 2026-12-10 23:50:07.485405, 2026-12-10 23:51:05.120936, null).
+PASS  BD: ADMIN no puede adquirir rol CLIENTE
+      DB: CONTEXT:  PL/pgSQL function secure_shop_guard_user_roles() line 45 at RAISE
+
+============================================
+RESULTADO: TODAS LAS PRUEBAS PASARON
+============================================

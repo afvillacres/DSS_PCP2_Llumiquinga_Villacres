@@ -1,0 +1,42 @@
+# Ejemplos reales de solicitudes y respuestas de Órdenes
+# Capturados con el stack levantado (Órdenes en :18001 porque 8001/8000 estaban ocupados en la máquina de prueba)
+
+### POST /api/v1/orders/ (CLIENTE mgomez) -> HTTP 201
+REQUEST: {
+    "items":  [
+                  {
+                      "quantity":  2,
+                      "product_id":  "7fc2136f-e06b-4cfa-8096-3c2943b9feea"
+                  }
+              ],
+    "observacion":  "Pedido de ejemplo"
+}
+RESPONSE: {"id":"a76529ae-250f-4991-9222-36cb3b3f356a","customer_id":"cb614fc0-c24d-4d86-beb0-3a3064958704","customer_email":"mgomez@example.com","customer_role":"CLIENTE","status":"PENDIENTE","total":"51.80","currency":"USD","observacion":"Pedido de ejemplo","decision_comment":null,"decided_by":null,"decided_at":null,"created_at":"2026-12-10T23:54:56.658740Z","updated_at":"2026-12-10T23:54:56.658740Z","items":[{"id":"578d80fd-4f43-4351-9bff-8b84c54006e7","product_id":"7fc2136f-e06b-4cfa-8096-3c2943b9feea","product_sku":"PROD-002","product_name":"Mouse Inalámbrico","unit_price":"25.90","quantity":2,"subtotal":"51.80"}]}
+
+### GET /api/v1/orders/{id} (dueño) -> HTTP 200
+RESPONSE: {"id":"a76529ae-250f-4991-9222-36cb3b3f356a","customer_id":"cb614fc0-c24d-4d86-beb0-3a3064958704","customer_email":"mgomez@example.com","customer_role":"CLIENTE","status":"PENDIENTE","total":"51.80","currency":"USD","observacion":"Pedido de ejemplo","decision_comment":null,"decided_by":null,"decided_at":null,"created_at":"2026-12-10T23:54:56.658740Z","updated_at":"2026-12-10T23:54:56.658740Z","items":[{"id":"578d80fd-4f43-4351-9bff-8b84c54006e7","product_id":"7fc2136f-e06b-4cfa-8096-3c2943b9feea","product_sku":"PROD-002","product_name":"Mouse Inalámbrico","unit_price":"25.90","quantity":2,"subtotal":"51.80"}]}
+
+### POST /api/v1/orders/ con unit_price -> HTTP 422
+REQUEST: {"items":[{"product_id":"7fc2136f-e06b-4cfa-8096-3c2943b9feea","quantity":1,"unit_price":0.01}]}
+RESPONSE: {"detail":[{"type":"extra_forbidden","loc":["body","items",0,"unit_price"],"msg":"Extra inputs are not permitted","input":0.01}]}
+
+### POST /api/v1/orders/ (ADMIN jperez) -> HTTP 403
+RESPONSE: {"detail":"No posee los roles requeridos para realizar esta operación"}
+
+### GET /api/v1/orders/?limit=100000 -> HTTP 422
+RESPONSE: {"detail":[{"type":"less_than_equal","loc":["query","limit"],"msg":"Input should be less than or equal to 100","input":"100000","ctx":{"le":100}}]}
+
+### GET /api/v1/orders/1' OR '1'='1 (SQLi) -> HTTP 422
+RESPONSE: {"detail":[{"type":"uuid_parsing","loc":["path","order_id"],"msg":"Input should be a valid UUID, invalid character: found `'` at 1","input":"1' OR '1'='1","ctx":{"error":"invalid character: found `'` at 1"}}]}
+
+### POST /api/v1/orders/ con quantity 0 -> HTTP 422
+RESPONSE: {"detail":[{"type":"greater_than_equal","loc":["body","items",0,"quantity"],"msg":"Input should be greater than or equal to 1","input":0,"ctx":{"ge":1}}]}
+
+### GET /api/v1/orders/{id} de OTRO cliente (cvega@example.com) con token de mgomez -> HTTP 403
+RESPONSE: {"detail":"Solo puede consultar sus propios pedidos"}
+
+### GET Usuarios /api/v1/internal/users/{id} SIN X-Internal-Api-Key -> HTTP 401
+RESPONSE: {"statusCode":401,"message":"Clave interna inválida","timestamp":"2026-12-10T23:54:57.078Z","path":"/api/v1/internal/users/7ea8a8db-9e06-4350-ab86-502a106d29b0","requestId":"9559f13c-cc03-4579-92a0-c304d5e152d9"}
+
+### GET /api/v1/orders/ (CLIENTE) -> HTTP 200, 6 pedidos, todos propios
+

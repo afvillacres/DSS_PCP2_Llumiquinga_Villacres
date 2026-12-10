@@ -1,0 +1,49 @@
+[login] Paso 1 OK. challengeId=2b574887-7b8b-47b5-aa9b-9b12884ccef2 destino=m***@example.com
+[login] Codigo 2FA leido de los logs: 674666
+[login] Paso 2 OK. Token emitido para mgomez roles=CLIENTE
+[login] Paso 1 OK. challengeId=6d562207-ec88-4f72-8a30-daec228b9a13 destino=c***@example.com
+[login] Codigo 2FA leido de los logs: 120853
+[login] Paso 2 OK. Token emitido para cvega roles=CLIENTE,OPERADOR
+[login] Paso 1 OK. challengeId=e073651d-a439-41ba-be0e-d776452cef3c destino=a***@example.com
+[login] Codigo 2FA leido de los logs: 827241
+[login] Paso 2 OK. Token emitido para amendoza roles=OPERADOR
+Multirol cvega roles: CLIENTE,OPERADOR
+
+=== Manipulacion de precios en el pedido ===
+PASS  DTO rechaza unit_price enviado por el cliente (422)
+PASS  DTO rechaza total enviado por el cliente (422)
+PASS  Precio/total copiados del catalogo (unit=1200.00 total=2400.00)
+
+=== Usuario multirol (CLIENTE + OPERADOR) ===
+PASS  Multirol usa su rol CLIENTE para crear un pedido
+PASS  Multirol NO puede aprobar su propio pedido (403)
+PASS  Otro operador si puede aprobar el pedido del multirol
+
+=== Aislamiento de lectura ===
+PASS  Cliente NO puede leer el pedido de otro cliente (403)
+PASS  Cliente solo lista sus propios pedidos
+
+=== Operador: CRUD de productos ===
+PASS  Operador crea producto OP-1796946760597
+PASS  Operador actualiza producto
+PASS  Operador elimina producto
+PASS  Cliente NO puede eliminar productos (403)
+
+=== Operador bloqueado en Usuarios ===
+PASS  Operador NO puede crear usuarios (403)
+PASS  Operador NO puede listar roles (403)
+PASS  Operador NO puede asignar roles (403)
+
+=== Defensa en profundidad adicional ===
+PASS  BD: precio de item pendiente es inmutable
+      DB: DETAIL:  Failing row contains (8c6e1dcb-8e99-4987-a768-93d7e1a2070f, aadc600d-00c7-4072-8e96-41fb4fb01415, f96152cd-5769-46b8-96e4-1e2444cb63ab, PROD-001, Laptop Lenovo ThinkPad, 0.01, 2, 2400.00, 2026-12-10 23:52:40.50148+00).
+PASS  BD: customer_id del pedido es inmutable
+      DB: CONTEXT:  PL/pgSQL function secure_shop_orders_guard_update() line 6 at RAISE
+PASS  BD: TRUNCATE de auditoria de pedidos prohibido
+      DB: CONTEXT:  PL/pgSQL function secure_shop_order_audit_immutable() line 3 at RAISE
+PASS  BD: TRUNCATE de auditoria de usuarios prohibido
+      DB: CONTEXT:  PL/pgSQL function secure_shop_audit_immutable() line 3 at RAISE
+
+============================================
+RESULTADO: TODAS LAS PRUEBAS COMPLEMENTARIAS PASARON
+============================================

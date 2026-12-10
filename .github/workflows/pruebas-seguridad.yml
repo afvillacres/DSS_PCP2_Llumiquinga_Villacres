@@ -43,6 +43,19 @@ jobs:
           ./scripts/smoke-test.ps1 -HealthTimeoutSeconds 300 *>&1 | Tee-Object -FilePath evidencias/smoke-test.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Seed de órdenes de ejemplo (coherencia entre servicios)
+        run: |
+          mkdir -p evidencias
+          for i in $(seq 1 30); do
+            estado=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' | awk '$1=="orders-seed"{print $2" "$3}')
+            [ "$estado" = "exited 0" ] && break
+            sleep 5
+          done
+          docker compose logs --no-log-prefix orders-seed | tee evidencias/seed-ordenes.txt
+          n=$(docker compose exec -T orders-db psql -U order_user -d order_db -tAc "SELECT count(*) FROM orders WHERE observacion LIKE '[SEED]%'")
+          echo "Órdenes de ejemplo: $n" | tee -a evidencias/seed-ordenes.txt
+          test "$n" -ge 3
+
       - name: Reglas de negocio (tampering, multirol, CRUD, BD)
         shell: pwsh
         run: |

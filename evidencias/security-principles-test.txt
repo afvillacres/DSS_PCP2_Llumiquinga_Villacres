@@ -1,0 +1,18 @@
+
+== Mínimo privilegio en order_db ==
+PASS  Cuenta orders_app existe sin SUPERUSER, CREATEDB ni CREATEROLE
+PASS  orders_app puede leer pedidos (lo que el servicio necesita)
+PASS  orders_app NO puede borrar pedidos (DELETE)
+PASS  orders_app NO puede vaciar la auditoría (TRUNCATE)
+PASS  orders_app NO puede borrar tablas (DROP)
+PASS  orders_app NO puede crear tablas (CREATE)
+PASS  orders_app NO puede desactivar triggers (ALTER TABLE)
+PASS  orders_app NO puede modificar ítems (UPDATE order_items)
+PASS  order-service está conectado a la BD como orders_app
+
+== Correlación (X-Request-Id) y logs sin secretos ==
+PASS  La respuesta devuelve el mismo X-Request-Id (HTTP 401)
+PASS  El request_id queda registrado en el log estructurado de Órdenes
+PASS  Los logs NO contienen el token enviado
+
+RESULTADO: TODAS LAS PRUEBAS PASARON (12)

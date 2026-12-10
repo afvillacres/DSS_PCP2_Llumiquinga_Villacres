@@ -10,9 +10,24 @@ en profundidad a nivel de PostgreSQL.
 | Productos | FastAPI + SQLAlchemy | `8000` | `product_db` (PostgreSQL 16) |
 | Ordenes (nuevo) | FastAPI + SQLAlchemy | `8001` | `order_db` (PostgreSQL 16) |
 
-Todo se levanta con **un unico** `docker-compose.yml` en la raiz. No requiere
+Todo se levanta con **un unico** `compose.yaml` en la raiz. No requiere
 archivos `.env` ni configuracion local: todos los valores tienen defaults
 portables dentro del compose.
+
+## Integrantes y aportes
+
+| Integrante | Aportes |
+| --- | --- |
+| **Alexander Villacres** (`afvillacres`) | Integracion de los microservicios de Usuarios y Productos; microservicio de Ordenes (creacion, consulta, aprobacion/rechazo, validacion de usuario y productos); 2FA por correo y registro con correos reales; reglas de roles y anti-escalada; restricciones y triggers de PostgreSQL; scripts `smoke-test.ps1`, `business-rules-test.ps1`, `login.ps1` y coleccion Postman. |
+| **Ariel Llumiquinga** (`arielll669`) | Principios de seguridad: cuenta de BD de minimo privilegio para Ordenes, correlacion `X-Request-Id` sin secretos en logs y Shift Left con GitHub Actions; `security-principles-test.ps1`; correccion del build (`image already exists`); seed de ordenes de ejemplo; `compose.yaml`; matriz STRIDE (`docs/MATRIZ_STRIDE.md`); evidencias y documentacion de ejecucion. |
+
+## Documentos de la entrega
+
+| Documento | Contenido |
+| --- | --- |
+| [`docs/MATRIZ_STRIDE.md`](docs/MATRIZ_STRIDE.md) | Analisis (alcance, actores, activos, puntos de entrada, dependencias, limites de confianza) y matriz STRIDE de 23 amenazas con CWE justificado, control, evidencia y prueba |
+| [`evidencias/`](evidencias/) | Salida de las pruebas automatizadas, seed de ordenes y ejemplos reales de solicitudes y respuestas |
+| `.github/workflows/pruebas-seguridad.yml` | Pruebas automaticas en cada push (pestana **Actions**) |
 
 ---
 
@@ -98,6 +113,37 @@ docker compose up --build -d
 > copie `.env.example` a `.env` y ejecute de nuevo. `docker compose` funciona
 > igual sin ese archivo.
 
+### Seeds: orden de ejecucion desde una base vacia
+
+`docker compose up --build -d` ejecuta todo en este orden, sin pasos manuales:
+
+| # | Servicio | Que carga | Depende de |
+| --- | --- | --- | --- |
+| 1 | `users-db`, `products-db`, `orders-db` | Bases vacias | — |
+| 2 | `users-seed` (job) | Roles `ADMIN`, `OPERADOR`, `CLIENTE` y los 5 usuarios de demostracion | `users-db` sano |
+| 3 | `users-service` | API de Usuarios | `users-seed` terminado |
+| 4 | `products-service` | Categorias y 5 productos (`PROD-001`…`PROD-005`) al arrancar (`ENABLE_SEED=true`) | `products-db` y `users-service` sanos |
+| 5 | `orders-service` | Tablas, restricciones, triggers y la cuenta limitada `orders_app` | `orders-db`, `users-service` y `products-service` sanos |
+| 6 | `orders-seed` (job) | 3 ordenes de ejemplo coherentes: `mgomez` PENDIENTE (PROD-002 x2, PROD-003 x1), `lcastro` APROBADA por `amendoza` (PROD-004 x1, PROD-005 x2) y `cvega` RECHAZADA por `amendoza` (PROD-001 x1) | `users-seed` terminado y `orders-service` sano |
+
+`orders-seed` lee los ids reales de usuarios y productos y copia el precio del
+catalogo, por eso los datos son coherentes entre servicios. Es idempotente: si ya
+existen ordenes `[SEED]`, no las duplica. Para ejecutarlo de nuevo a mano:
+
+```powershell
+docker compose run --rm orders-seed
+```
+
+Verificar las ordenes sembradas:
+
+```powershell
+docker compose exec -T orders-db psql -U order_user -d order_db -c "SELECT customer_email, status, total FROM orders WHERE observacion LIKE '[SEED]%';"
+```
+
+> Las contrasenas que aparecen en `compose.yaml` y `.env.example`
+> (`...Change.This.Password`) son **solo de demostracion**. En un despliegue real
+> se definen en un `.env` que no se sube al repositorio (ya esta en `.gitignore`).
+
 ### Puertos y bases de datos
 
 Las bases **no** publican puerto al host; se accede por `docker compose exec`:
@@ -120,7 +166,7 @@ docker compose up --build -d
 Tambien puede fijarlo en `.env` (variables `USERS_HOST_PORT`,
 `PRODUCTS_HOST_PORT`, `ORDERS_HOST_PORT`).
 
-Credenciales por defecto (definidas en `docker-compose.yml`):
+Credenciales por defecto (definidas en `compose.yaml`):
 
 | Base | Usuario | Password |
 | --- | --- | --- |
@@ -298,6 +344,47 @@ El cuerpo de creacion solo acepta `product_id` y `quantity`:
 
 Enviar `unit_price`, `subtotal` o `total` produce **422**: el servidor copia el
 precio desde Productos.
+
+#### Ejemplos reales de respuesta
+
+`POST /api/v1/orders/` como CLIENTE → **201**
+
+```json
+{
+  "id": "a61d48f9-2af9-47cf-907d-09f3640bc833",
+  "customer_id": "cb614fc0-c24d-4d86-beb0-3a3064958704",
+  "customer_email": "mgomez@example.com",
+  "customer_role": "CLIENTE",
+  "status": "PENDIENTE",
+  "total": "51.80",
+  "currency": "USD",
+  "observacion": "Pedido de ejemplo",
+  "decision_comment": null,
+  "decided_by": null,
+  "decided_at": null,
+  "items": [
+    {
+      "product_sku": "PROD-002",
+      "product_name": "Mouse Inalambrico",
+      "unit_price": "25.90",
+      "quantity": 2,
+      "subtotal": "51.80"
+    }
+  ]
+}
+```
+
+| Solicitud | Respuesta esperada |
+| --- | --- |
+| Cuerpo con `unit_price` | **422** `{"detail":[{"type":"extra_forbidden","loc":["body","items",0,"unit_price"],...}]}` |
+| `quantity: 0` | **422** `greater_than_equal` (minimo 1) |
+| ADMIN crea un pedido | **403** `{"detail":"No posee los roles requeridos para realizar esta operación"}` |
+| CLIENTE consulta un pedido ajeno | **403** `{"detail":"Solo puede consultar sus propios pedidos"}` |
+| `GET /api/v1/orders/?limit=100000` | **422** `less_than_equal` (maximo 100) |
+| `GET /api/v1/orders/1' OR '1'='1` | **422** `uuid_parsing` |
+| Ruta interna de Usuarios sin `X-Internal-Api-Key` | **401** `"Clave interna inválida"` |
+
+Salida completa en [`evidencias/ejemplos-ordenes.txt`](evidencias/ejemplos-ordenes.txt).
 
 ---
 
@@ -600,6 +687,10 @@ docker compose exec -T orders-db psql -U order_user -d order_db -c `
 
 ## 9. Trazabilidad STRIDE -> CWE -> codigo
 
+> Resumen. La matriz completa (23 amenazas, 3 o mas por categoria, con activo,
+> escenario e impacto, justificacion del CWE, evidencia y prueba) esta en
+> [`docs/MATRIZ_STRIDE.md`](docs/MATRIZ_STRIDE.md).
+
 | STRIDE | Amenaza | CWE | Control implementado | Codigo |
 | --- | --- | --- | --- | --- |
 | Spoofing | Robo/fuerza bruta de credenciales | CWE-307 | argon2id, rate limiting, bloqueo por intentos, 2FA obligatorio | `auth.service.ts`, `auth.controller.ts`, `app.module.ts` |
@@ -674,7 +765,7 @@ variables de `.env`.
 | --- | --- | --- | --- |
 | **Zero Trust** | Cada solicitud protegida valida el JWT contra Usuarios (`/auth/me`), revalida al cliente por la API interna y comprueba el acceso a la orden concreta (dueño o rol). Las respuestas de Usuarios y Productos se validan antes de usarse | `app/security/dependencies.py`, `app/clients/*.py`, `endpoints/orders.py` | `smoke-test.ps1`, `business-rules-test.ps1` |
 | **Mínimo privilegio (roles)** | ADMIN solo gestiona usuarios; OPERADOR catálogo y aprobación; CLIENTE crea y ve sus pedidos | `app/security/roles.py` | `smoke-test.ps1` (403 por rol) |
-| **Mínimo privilegio (BD)** | Órdenes atiende con `orders_app`: `SELECT/INSERT/UPDATE` en `orders`, `SELECT/INSERT` en `order_items` y `order_audit`. Sin `DELETE`, `TRUNCATE`, DDL ni roles administrativos. La cuenta dueña `order_user` solo prepara el esquema al arrancar | `app/db/least_privilege.py`, `app/db/session.py`, `docker-compose.yml` (`DB_APP_USER`) | `security-principles-test.ps1` |
+| **Mínimo privilegio (BD)** | Órdenes atiende con `orders_app`: `SELECT/INSERT/UPDATE` en `orders`, `SELECT/INSERT` en `order_items` y `order_audit`. Sin `DELETE`, `TRUNCATE`, DDL ni roles administrativos. La cuenta dueña `order_user` solo prepara el esquema al arrancar | `app/db/least_privilege.py`, `app/db/session.py`, `compose.yaml` (`DB_APP_USER`) | `security-principles-test.ps1` |
 | **Defensa en profundidad** | Reglas en el backend **y** en PostgreSQL (CHECK, triggers, auditoría append-only). Cada solicitud tiene un `X-Request-Id` que se devuelve, se registra en un log JSON y se propaga a Usuarios y Productos. Los logs no guardan cabeceras, tokens ni cuerpos | `app/core/request_context.py`, `app/db/hardening.py` | `security-principles-test.ps1` |
 | **Shift Left** | En cada `push` y `pull request` GitHub Actions levanta todo y ejecuta las tres suites de pruebas; si una falla, el cambio queda en rojo antes de integrarse. La salida queda como artefacto `evidencias-pruebas` | `.github/workflows/pruebas-seguridad.yml` | Pestaña **Actions** del repositorio |
 
@@ -802,7 +893,9 @@ Muestre tambien el INSERT directo con `customer_role = 'ADMIN'` de la seccion
 
 ```text
 .
-├── docker-compose.yml          # Unico compose: 3 servicios + 3 BD + seed
+├── compose.yaml          # Unico compose: 3 servicios + 3 BD + seeds (usuarios, productos, ordenes)
+├── docs/MATRIZ_STRIDE.md   # Analisis y matriz STRIDE -> CWE -> control -> evidencia -> prueba
+├── evidencias/             # Salida de las pruebas, seed de ordenes y ejemplos de respuestas
 ├── .env.example                # Opcional; el compose funciona sin el
 ├── ms-users-nestjs/            # Microservicio de Usuarios
 ├── product-service-fast-api/   # Microservicio de Productos

@@ -256,6 +256,38 @@ services:
     networks:
       - secure-shop-net
 
+  # ==========================================================
+  # Seed de órdenes de ejemplo (job de un solo uso)
+  # Lee usuarios y productos ya sembrados para que los datos sean
+  # coherentes entre servicios y crea 3 órdenes de ejemplo.
+  # ==========================================================
+  orders-seed:
+    build:
+      context: ./orders-service-fast-api
+    command: ["python", "-m", "app.db.seed_orders"]
+    environment:
+      <<: *orders-env
+      SEED_USERS_DB_HOST: users-db
+      SEED_USERS_DB_NAME: ${USERS_DB_NAME:-user_db}
+      SEED_USERS_DB_USER: ${USERS_DB_USER:-user_app}
+      SEED_USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:-User_DB_2026.Change.This.Password}
+      SEED_PRODUCTS_DB_HOST: products-db
+      SEED_PRODUCTS_DB_NAME: ${PRODUCTS_DB_NAME:-product_db}
+      SEED_PRODUCTS_DB_USER: ${PRODUCTS_DB_USER:-product_user}
+      SEED_PRODUCTS_DB_PASSWORD: ${PRODUCTS_DB_PASSWORD:-Product_DB_2026.Change.This.Password}
+    depends_on:
+      users-seed:
+        condition: service_completed_successfully
+      products-service:
+        condition: service_healthy
+      orders-service:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - secure-shop-net
+
 volumes:
   users_db_data:
   products_db_data:
