@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     DB_USER: str
     DB_PASSWORD: str
 
+    # Mínimo privilegio: cuenta de EJECUCIÓN del servicio.
+    # DB_USER/DB_PASSWORD (cuenta dueña) solo crean el esquema, los
+    # triggers y esta cuenta al arrancar. Las peticiones se atienden con
+    # DB_APP_USER, que no puede crear/borrar tablas ni borrar datos.
+    # Si DB_APP_USER no se define, se usa la cuenta dueña (compatibilidad).
+    DB_APP_USER: str | None = None
+    DB_APP_PASSWORD: str | None = None
+
     # ==========================================
     # Microservicio de Usuarios
     # ==========================================
@@ -50,15 +58,27 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    @property
-    def DATABASE_URL(self) -> str:
-        user = quote_plus(self.DB_USER)
-        password = quote_plus(self.DB_PASSWORD)
-
+    def _url(self, user: str, password: str) -> str:
         return (
-            f"postgresql+psycopg://{user}:{password}"
+            f"postgresql+psycopg://{quote_plus(user)}:{quote_plus(password)}"
             f"@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
         )
+
+    @property
+    def least_privilege_enabled(self) -> bool:
+        return bool(self.DB_APP_USER and self.DB_APP_PASSWORD)
+
+    @property
+    def MIGRATION_DATABASE_URL(self) -> str:
+        """Cuenta dueña: solo para crear esquema, triggers y permisos."""
+        return self._url(self.DB_USER, self.DB_PASSWORD)
+
+    @property
+    def DATABASE_URL(self) -> str:
+        """Cuenta con la que el servicio atiende las peticiones."""
+        if self.least_privilege_enabled:
+            return self._url(self.DB_APP_USER, self.DB_APP_PASSWORD)
+        return self.MIGRATION_DATABASE_URL
 
 
 settings = Settings()

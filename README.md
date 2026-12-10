@@ -127,6 +127,11 @@ Credenciales por defecto (definidas en `docker-compose.yml`):
 | `user_db` | `user_app` | `User_DB_2026.Change.This.Password` |
 | `product_db` | `product_user` | `Product_DB_2026.Change.This.Password` |
 | `order_db` | `order_user` | `Order_DB_2026.Change.This.Password` |
+| `order_db` (cuenta de ejecución de Órdenes) | `orders_app` | `Orders_App_2026.Change.This.Password` |
+
+> `order_user` es la **cuenta dueña**: solo crea el esquema, los triggers y la cuenta
+> `orders_app` al arrancar. El servicio atiende las peticiones con `orders_app`
+> (mínimo privilegio, ver sección 10.1).
 
 ---
 
@@ -663,6 +668,29 @@ variables de `.env`.
 
 ---
 
+### 10.1 Principios de seguridad (Zero Trust, mínimo privilegio, defensa en profundidad, Shift Left)
+
+| Principio | Cómo se aplica | Dónde | Prueba |
+| --- | --- | --- | --- |
+| **Zero Trust** | Cada solicitud protegida valida el JWT contra Usuarios (`/auth/me`), revalida al cliente por la API interna y comprueba el acceso a la orden concreta (dueño o rol). Las respuestas de Usuarios y Productos se validan antes de usarse | `app/security/dependencies.py`, `app/clients/*.py`, `endpoints/orders.py` | `smoke-test.ps1`, `business-rules-test.ps1` |
+| **Mínimo privilegio (roles)** | ADMIN solo gestiona usuarios; OPERADOR catálogo y aprobación; CLIENTE crea y ve sus pedidos | `app/security/roles.py` | `smoke-test.ps1` (403 por rol) |
+| **Mínimo privilegio (BD)** | Órdenes atiende con `orders_app`: `SELECT/INSERT/UPDATE` en `orders`, `SELECT/INSERT` en `order_items` y `order_audit`. Sin `DELETE`, `TRUNCATE`, DDL ni roles administrativos. La cuenta dueña `order_user` solo prepara el esquema al arrancar | `app/db/least_privilege.py`, `app/db/session.py`, `docker-compose.yml` (`DB_APP_USER`) | `security-principles-test.ps1` |
+| **Defensa en profundidad** | Reglas en el backend **y** en PostgreSQL (CHECK, triggers, auditoría append-only). Cada solicitud tiene un `X-Request-Id` que se devuelve, se registra en un log JSON y se propaga a Usuarios y Productos. Los logs no guardan cabeceras, tokens ni cuerpos | `app/core/request_context.py`, `app/db/hardening.py` | `security-principles-test.ps1` |
+| **Shift Left** | En cada `push` y `pull request` GitHub Actions levanta todo y ejecuta las tres suites de pruebas; si una falla, el cambio queda en rojo antes de integrarse. La salida queda como artefacto `evidencias-pruebas` | `.github/workflows/pruebas-seguridad.yml` | Pestaña **Actions** del repositorio |
+
+Prueba de los principios (con el stack levantado):
+
+```powershell
+./scripts/security-principles-test.ps1
+```
+
+Comprueba que `orders_app` **no** puede `DELETE`, `TRUNCATE`, `DROP`, `CREATE`,
+desactivar triggers ni modificar ítems; que el servicio está conectado con
+`orders_app`; que el `X-Request-Id` vuelve en la respuesta y queda en el log; y que
+el token enviado **no** aparece en los logs.
+
+---
+
 ## 11. Coleccion Postman
 
 Archivos:
@@ -783,7 +811,9 @@ Muestre tambien el INSERT directo con `customer_role = 'ADMIN'` de la seccion
 └── scripts/
     ├── login.ps1               # Login de dos pasos; lee el codigo de logs
     ├── smoke-test.ps1          # Pruebas E2E + pruebas negativas de BD
-    └── business-rules-test.ps1 # Tampering, multirol, CRUD y BD extra
+    ├── business-rules-test.ps1 # Tampering, multirol, CRUD y BD extra
+    └── security-principles-test.ps1 # Mínimo privilegio en BD + correlación
+.github/workflows/pruebas-seguridad.yml  # Shift Left: pruebas en cada push/PR
 ```
 
 ---

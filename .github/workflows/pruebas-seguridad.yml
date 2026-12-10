@@ -1,0 +1,79 @@
+# ==========================================================================
+# Shift Left: las pruebas de seguridad e integridad se ejecutan solas en
+# cada push y en cada pull request, ANTES de integrar cambios a main.
+# Si una prueba falla, el workflow queda en rojo y el cambio no debe
+# integrarse. La salida de cada prueba queda como evidencia descargable.
+# ==========================================================================
+name: Pruebas de seguridad
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Levantar SecureShop y ejecutar pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v4
+
+      - name: Validar docker compose
+        run: docker compose config --quiet
+
+      - name: Construir y levantar los 3 microservicios y sus bases
+        run: docker compose up --build -d
+
+      - name: Pruebas funcionales, de roles y de base de datos (smoke test)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidencias | Out-Null
+          ./scripts/smoke-test.ps1 -HealthTimeoutSeconds 300 *>&1 | Tee-Object -FilePath evidencias/smoke-test.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Reglas de negocio (tampering, multirol, CRUD, BD)
+        shell: pwsh
+        run: |
+          Start-Sleep -Seconds 65   # respeta el límite de 5 logins por minuto
+          ./scripts/business-rules-test.ps1 *>&1 | Tee-Object -FilePath evidencias/business-rules-test.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Principios de seguridad (mínimo privilegio y correlación)
+        shell: pwsh
+        run: |
+          ./scripts/security-principles-test.ps1 *>&1 | Tee-Object -FilePath evidencias/security-principles-test.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Guardar estado de los contenedores
+        if: always()
+        run: |
+          mkdir -p evidencias
+          docker compose ps -a > evidencias/contenedores.txt 2>&1 || true
+
+      - name: Mostrar logs si algo falló
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Publicar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-pruebas
+          path: evidencias/
+          if-no-files-found: warn
+
+      - name: Apagar y limpiar
+        if: always()
+        run: docker compose down -v

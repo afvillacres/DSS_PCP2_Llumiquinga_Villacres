@@ -142,7 +142,7 @@ function Invoke-Db {
     $ErrorActionPreference = 'Continue'
 
     try {
-        $output = & docker compose -f "$repoRoot\docker-compose.yml" --project-directory $repoRoot exec -T $Service `
+        $output = & docker compose -f (Join-Path $repoRoot 'docker-compose.yml') --project-directory $repoRoot exec -T $Service `
             psql -U $User -d $Database -v ON_ERROR_STOP=1 -tAc $Sql 2>&1
         $exitCode = $LASTEXITCODE
     } finally {
