@@ -1,0 +1,1024 @@
+{
+  "info": {
+    "_postman_id": "b7b6d0c4-6f7e-4f0e-9a1a-5ecureshop02",
+    "name": "SecureShop - Parcial 2",
+    "description": "Colección de pruebas del ecosistema SecureShop (Usuarios + Productos + Órdenes).\n\nFlujo recomendado:\n1. Ejecutar `docker compose up --build -d`.\n2. Abrir la carpeta 01 Auth y ejecutar los login. Cada login devuelve un challengeId.\n3. Leer el código de 6 dígitos de los logs: `docker compose logs users-service | Select-String \"codigo=\"`.\n4. Guardar el código en la variable correspondiente (clientTwoFactorCode, adminTwoFactorCode, operatorTwoFactorCode, multiTwoFactorCode) y ejecutar el verify de cada usuario.\n5. Ejecutar las carpetas 02, 03 y 04.\n\nLas variables de entorno están en `postman/SecureShop.postman_environment.json`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "clientToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "operatorToken", "value": "" },
+    { "key": "multiToken", "value": "" },
+    { "key": "clientChallengeId", "value": "" },
+    { "key": "adminChallengeId", "value": "" },
+    { "key": "operatorChallengeId", "value": "" },
+    { "key": "multiChallengeId", "value": "" },
+    { "key": "clientTwoFactorCode", "value": "000000" },
+    { "key": "adminTwoFactorCode", "value": "000000" },
+    { "key": "operatorTwoFactorCode", "value": "000000" },
+    { "key": "multiTwoFactorCode", "value": "000000" },
+    { "key": "emailVerificationCode", "value": "000000" },
+    { "key": "registerChallengeId", "value": "" },
+    { "key": "realEmail", "value": "cambio.este.correo@gmail.com" },
+    { "key": "realCedula", "value": "1712345678" },
+    { "key": "realTelefono", "value": "0991234567" },
+    { "key": "realPassword", "value": "ClaveSegura2026!" },
+    { "key": "productId", "value": "" },
+    { "key": "createdProductId", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "orderToRejectId", "value": "" },
+    { "key": "multiOrderId", "value": "" },
+    { "key": "adminUserId", "value": "" },
+    { "key": "clientUserId", "value": "" },
+    { "key": "operatorUserId", "value": "" },
+    { "key": "adminRoleId", "value": "" },
+    { "key": "clientRoleId", "value": "" },
+    { "key": "operatorRoleId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "00 Health",
+      "item": [
+        {
+          "name": "Users health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/health" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Products health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrlProducts}}/health" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orders health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrlOrders}}/health" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Auth y 2FA",
+      "item": [
+        {
+          "name": "Registro público (correo real)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cedula\": \"{{realCedula}}\",\n  \"nombres\": \"Cliente\",\n  \"apellidos\": \"Real Verificado\",\n  \"fechaNacimiento\": \"1995-01-15\",\n  \"email\": \"{{realEmail}}\",\n  \"telefono\": \"{{realTelefono}}\",\n  \"password\": \"{{realPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/register" },
+            "description": "El correo debe existir realmente (registros MX) y el código se envía a ese buzón. example.com está bloqueado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 creado', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('registerChallengeId', body.challengeId || '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar correo registrado",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{realEmail}}\",\n  \"code\": \"{{emailVerificationCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/verify-email" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 verificado', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registro con correo falso (debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cedula\": \"1799999999\",\n  \"nombres\": \"Correo\",\n  \"apellidos\": \"Falso\",\n  \"fechaNacimiento\": \"1995-01-15\",\n  \"email\": \"atacante@example.com\",\n  \"telefono\": \"0999999999\",\n  \"password\": \"ClaveSegura2026!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/register" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('400 dominio no permitido', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Cliente (mgomez)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"mgomez\",\n  \"password\": \"ClaveSegura2026!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 requiere 2FA', () => pm.response.to.have.status(202));",
+                  "pm.test('no entrega token', () => pm.expect(pm.response.json().accessToken).to.be.undefined);",
+                  "pm.collectionVariables.set('clientChallengeId', pm.response.json().challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar 2FA Cliente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{clientChallengeId}}\",\n  \"code\": \"{{clientTwoFactorCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/2fa/verify" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 token emitido', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('clientToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Administrador (jperez)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"jperez\",\n  \"password\": \"ClaveSegura2026!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 requiere 2FA', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('adminChallengeId', pm.response.json().challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar 2FA Administrador",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{adminChallengeId}}\",\n  \"code\": \"{{adminTwoFactorCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/2fa/verify" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 token emitido', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login Operador (amendoza)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"amendoza\",\n  \"password\": \"ClaveSegura2026!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 requiere 2FA', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('operatorChallengeId', pm.response.json().challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar 2FA Operador",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{operatorChallengeId}}\",\n  \"code\": \"{{operatorTwoFactorCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/2fa/verify" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 token emitido', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('operatorToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login multirol (cvega: CLIENTE+OPERADOR)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"cvega\",\n  \"password\": \"ClaveSegura2026!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 requiere 2FA', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('multiChallengeId', pm.response.json().challengeId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar 2FA multirol",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{multiChallengeId}}\",\n  \"code\": \"{{multiTwoFactorCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/2fa/verify" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 token emitido', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('multiToken', pm.response.json().accessToken);",
+                  "pm.test('tiene dos roles', () => pm.expect(pm.response.json().user.roles.length).to.be.at.least(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Perfil actual (Admin)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/auth/me" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminUserId', pm.response.json().userId);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Usuarios y roles",
+      "item": [
+        {
+          "name": "Listar usuarios (Admin)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/users?page=1&limit=50" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const users = pm.response.json().data;",
+                  "const client = users.find(u => u.username === 'mgomez');",
+                  "const operator = users.find(u => u.username === 'amendoza');",
+                  "if (client) pm.collectionVariables.set('clientUserId', client.id);",
+                  "if (operator) pm.collectionVariables.set('operatorUserId', operator.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar usuarios (Operador - debe fallar)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/users" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 operador prohibido', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar usuarios (Cliente - debe fallar)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/users" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 cliente prohibido', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar roles (Admin)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/roles?page=1&limit=50" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const roles = pm.response.json().data;",
+                  "for (const role of roles) {",
+                  "  const name = String(role.rol).toUpperCase();",
+                  "  if (name === 'ADMIN') pm.collectionVariables.set('adminRoleId', role.id);",
+                  "  if (name === 'CLIENTE') pm.collectionVariables.set('clientRoleId', role.id);",
+                  "  if (name === 'OPERADOR') pm.collectionVariables.set('operatorRoleId', role.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin intenta asignarse CLIENTE (debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{adminUserId}}\",\n  \"roleId\": \"{{clientRoleId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/user-roles" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 no puede modificar sus roles', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin intenta ascender cliente a ADMIN (debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{clientUserId}}\",\n  \"roleId\": \"{{adminRoleId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/user-roles" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 no se promueve cliente a admin', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Auditoría (Admin)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/audit?page=1&limit=20" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 y respuesta de auditoría', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data).to.be.an('array'); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Auditoría (Operador - debe fallar)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlUsers}}/api/v1/audit" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 solo admin', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Productos",
+      "item": [
+        {
+          "name": "Listar productos (Cliente)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/?page=1&limit=20" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const products = pm.response.json();",
+                  "pm.test('hay productos', () => pm.expect(products.length).to.be.above(0));",
+                  "const available = products.find(p => p.estado === true && p.stock > 0);",
+                  "pm.test('hay un producto activo con stock', () => pm.expect(available).to.not.be.undefined);",
+                  "if (available) pm.collectionVariables.set('productId', available.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar producto (Cliente)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/{{productId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear producto (Operador)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"TEST-{{$timestamp}}\",\n  \"nombre\": \"Producto de prueba\",\n  \"descripcion\": \"Creado por el operador en la prueba\",\n  \"marca\": \"SecureShop\",\n  \"precio_venta\": 15.50,\n  \"stock\": 5,\n  \"stock_minimo\": 1,\n  \"estado\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 creado', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('createdProductId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar producto (Operador)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"precio_venta\": 20.00,\n  \"stock\": 8\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/{{createdProductId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 actualizado', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar producto (Operador)",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/{{createdProductId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 eliminado lógico', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear producto (Admin - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"ADMIN-PRICE-{{$timestamp}}\",\n  \"nombre\": \"Precio alterado por admin\",\n  \"precio_venta\": 0.01,\n  \"stock\": 1,\n  \"stock_minimo\": 0,\n  \"estado\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 admin no altera precios', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear producto (Cliente - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"HACK-001\",\n  \"nombre\": \"No permitido\",\n  \"precio_venta\": 1.00,\n  \"stock\": 1,\n  \"stock_minimo\": 0,\n  \"estado\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlProducts}}/api/v1/products/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 cliente no gestiona productos', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Órdenes",
+      "item": [
+        {
+          "name": "Crear pedido (Cliente)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1 }\n  ],\n  \"observacion\": \"Pedido de prueba del cliente\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 creado', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('orderId', body.id);",
+                  "pm.test('estado PENDIENTE', () => pm.expect(body.status).to.eql('PENDIENTE'));",
+                  "pm.test('total positivo', () => pm.expect(Number(body.total)).to.be.above(0));",
+                  "pm.test('precio copiado del catálogo', () => pm.expect(Number(body.items[0].unit_price)).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear segundo pedido para rechazo (Cliente)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1 }\n  ],\n  \"observacion\": \"Pedido para probar rechazo\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 creado', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('orderToRejectId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento de alterar precio (Cliente - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1, \"unit_price\": 0.01, \"subtotal\": 0.01 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('422 campos extra prohibidos', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar pedidos (Cliente)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{clientToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/?page=1&limit=20" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar pedidos (Operador)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/?page=1&limit=20" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar pedido (Operador)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Aprobado en prueba funcional\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/{{orderId}}/approve" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 aprobado', () => pm.response.to.have.status(200));",
+                  "pm.test('estado APROBADA', () => pm.expect(pm.response.json().status).to.eql('APROBADA'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechazar pedido (Operador)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Rechazado en prueba funcional\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/{{orderToRejectId}}/reject" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 rechazado', () => pm.response.to.have.status(200));",
+                  "pm.test('estado RECHAZADA', () => pm.expect(pm.response.json().status).to.eql('RECHAZADA'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear pedido (Admin - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 admin no crea pedidos', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar pedido (Admin - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Intento de aprobación\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/{{orderId}}/approve" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 admin no aprueba', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear pedido (Operador sin CLIENTE - debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 operador no compra', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Multirrol crea su pedido",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{multiToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"product_id\": \"{{productId}}\", \"quantity\": 1 }\n  ],\n  \"observacion\": \"Pedido del usuario con roles CLIENTE y OPERADOR\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 creado', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('multiOrderId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Multirrol intenta aprobar su propio pedido (debe fallar)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{multiToken}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Autoaprobación\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/{{multiOrderId}}/approve" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 no autoaprobación', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Auditoría de pedidos (Operador)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{operatorToken}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrlOrders}}/api/v1/orders/audit?page=1&limit=20" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 con registros', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().length).to.be.above(0); });"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
