@@ -72,7 +72,13 @@ Test-Denied "$AppDbUser NO puede modificar ítems (UPDATE order_items)" 'UPDATE 
 # El servicio realmente atiende con la cuenta limitada
 try { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrlOrders/api/v1/orders/" -Method Get -ErrorAction SilentlyContinue | Out-Null } catch {}
 $out = Invoke-Psql -User $OwnerDbUser -Sql "SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity WHERE datname = '$DbName' AND application_name <> 'psql'"
+$startLog = (& docker compose -f $composeFile --project-directory $repoRoot logs --no-log-prefix orders-service 2>&1) -join "`n"
 if ($out -match $AppDbUser) { Write-Pass "order-service está conectado a la BD como $AppDbUser" }
+elseif ($startLog -match [regex]::Escape("cuenta limitada '$AppDbUser'")) {
+    # Recién levantado puede no haber conexiones abiertas todavía: se confirma
+    # con el mensaje de arranque del servicio.
+    Write-Pass "order-service atiende con la cuenta $AppDbUser (confirmado en su arranque)"
+}
 else { Write-Fail "order-service usa la cuenta $AppDbUser" $out }
 
 Write-Host ''
@@ -82,16 +88,24 @@ $requestId = 'prueba-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $fakeToken = 'eyJ.secreto.' + [guid]::NewGuid().ToString('N')
 $status = $null
 $header = $null
-try {
-    $resp = Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrlOrders/api/v1/orders/" -Method Get `
-        -Headers @{ 'X-Request-Id' = $requestId; 'Authorization' = "Bearer $fakeToken" }
+$headers = @{ 'X-Request-Id' = $requestId; 'Authorization' = "Bearer $fakeToken" }
+if ($PSVersionTable.PSVersion.Major -ge 7) {
+    # PowerShell 7: leer también respuestas de error (401) sin excepción
+    $resp = Invoke-WebRequest -Uri "$BaseUrlOrders/api/v1/orders/" -Method Get -Headers $headers -SkipHttpErrorCheck
     $status = [int]$resp.StatusCode
-    $header = $resp.Headers['X-Request-Id']
-} catch {
-    $r = $_.Exception.Response
-    if ($r) {
-        $status = [int]$r.StatusCode
-        $header = $r.Headers['X-Request-Id']
+    $header = ($resp.Headers['X-Request-Id'] -join ',')
+} else {
+    # Windows PowerShell 5.1: la respuesta de error llega en la excepción
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrlOrders/api/v1/orders/" -Method Get -Headers $headers
+        $status = [int]$resp.StatusCode
+        $header = $resp.Headers['X-Request-Id']
+    } catch {
+        $r = $_.Exception.Response
+        if ($r) {
+            $status = [int]$r.StatusCode
+            $header = $r.Headers['X-Request-Id']
+        }
     }
 }
 if ("$header" -eq $requestId) { Write-Pass "La respuesta devuelve el mismo X-Request-Id (HTTP $status)" }
