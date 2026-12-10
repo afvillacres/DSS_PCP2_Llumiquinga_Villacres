@@ -57,6 +57,10 @@ x-orders-env: &orders-env
   DB_NAME: ${ORDERS_DB_NAME:-order_db}
   DB_USER: ${ORDERS_DB_USER:-order_user}
   DB_PASSWORD: ${ORDERS_DB_PASSWORD:-Order_DB_2026.Change.This.Password}
+  # Mínimo privilegio: el servicio atiende peticiones con esta cuenta
+  # (sin DDL, sin DELETE). La cuenta dueña solo prepara el esquema.
+  DB_APP_USER: ${ORDERS_DB_APP_USER:-orders_app}
+  DB_APP_PASSWORD: ${ORDERS_DB_APP_PASSWORD:-Orders_App_2026.Change.This.Password}
   USER_SERVICE_URL: http://users-service:3001
   USER_SERVICE_AUTH_ME_PATH: /api/v1/auth/me
   USER_SERVICE_INTERNAL_USER_PATH: /api/v1/internal/users
@@ -143,7 +147,8 @@ services:
   # Microservicio de Usuarios + seed único
   # ==========================================================
   users-seed:
-    image: secure-shop/users:local
+    # Sin "image:" propio: si users-seed y users-service construyen a la vez
+    # la misma etiqueta, Docker falla con "image already exists".
     build:
       context: ./ms-users-nestjs
     command: ["node", "dist/database/seed.js"]

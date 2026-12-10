@@ -6,7 +6,9 @@ from fastapi import FastAPI
 
 from app.api.v1.api import api_router
 from app.core.config import settings
+from app.core.request_context import correlation_middleware, propagate_request_id
 from app.db.hardening import apply_hardening
+from app.db.least_privilege import apply_least_privilege
 from app.db.init_db import init_db
 
 
@@ -20,6 +22,10 @@ async def lifespan(app: FastAPI):
         apply_hardening()
         print("🔒 Controles de base de datos de Órdenes instalados")
 
+    if settings.least_privilege_enabled:
+        apply_least_privilege()
+        print(f"🔐 Peticiones atendidas con la cuenta limitada '{settings.DB_APP_USER}'")
+
     timeout = httpx.Timeout(
         settings.SERVICE_TIMEOUT_SECONDS,
         connect=2.0,
@@ -29,12 +35,14 @@ async def lifespan(app: FastAPI):
         base_url=settings.USER_SERVICE_URL.rstrip("/"),
         timeout=timeout,
         follow_redirects=False,
+        event_hooks={"request": [propagate_request_id]},
     )
 
     app.state.product_service_client = httpx.AsyncClient(
         base_url=settings.PRODUCT_SERVICE_URL.rstrip("/"),
         timeout=timeout,
         follow_redirects=False,
+        event_hooks={"request": [propagate_request_id]},
     )
 
     print("✅ Order Service inicializado")
@@ -57,6 +65,10 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+
+# Correlación: X-Request-Id en respuesta, logs y llamadas a otros servicios
+app.middleware("http")(correlation_middleware)
 
 
 @app.get("/health", tags=["Health"])

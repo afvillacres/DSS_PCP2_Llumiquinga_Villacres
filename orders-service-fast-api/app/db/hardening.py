@@ -1,9 +1,9 @@
 from sqlalchemy import Engine
 
-from app.db.session import engine
+from app.db.session import migration_engine
 
 
-def apply_hardening(bind: Engine = engine) -> None:
+def apply_hardening(bind: Engine = migration_engine) -> None:
     """
     Defensa en profundidad a nivel de PostgreSQL.
 
