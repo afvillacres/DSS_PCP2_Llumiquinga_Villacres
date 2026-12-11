@@ -1,0 +1,36 @@
+﻿
+== Preparación ==
+Sesiones 2FA: mgomez (CLIENTE), jperez (ADMIN), amendoza (OPERADOR), cvega (CLIENTE+OPERADOR)
+Producto de prueba: PROD-002 (stock 50, precio 25.90)
+
+== 1. Creación válida ==
+PASS  Cliente crea pedido -> HTTP 201, estado PENDIENTE, total 25.90; BD +1 pedido +1 item [pedidos=4 items=6 auditoria=12]
+PASS  El pedido quedó persistido en order_db con estado PENDIENTE
+
+== 2. Rechazos por falta de autorización (estado final verificado) ==
+PASS  Sin token crea pedido -> HTTP 401; BD sin cambios [pedidos=4 items=6 auditoria=12]
+PASS  ADMIN crea pedido -> HTTP 403; BD sin cambios [pedidos=4 items=6 auditoria=12]
+PASS  OPERADOR crea pedido -> HTTP 403; BD sin cambios [pedidos=4 items=6 auditoria=12]
+PASS  CLIENTE aprueba un pedido -> HTTP 403; BD sin cambios [pedidos=4 items=6 auditoria=12]
+PASS  Tras el intento del CLIENTE, el pedido sigue PENDIENTE
+PASS  Multirrol (CLIENTE+OPERADOR) aprueba su propio pedido -> HTTP 403; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  Tras la autoaprobación rechazada, el pedido del multirrol sigue PENDIENTE
+
+== 3. Rechazos por datos inválidos (estado final verificado) ==
+PASS  Precio enviado por el cliente (unit_price) -> HTTP 422; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  Cantidad 0 -> HTTP 422; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  Pedido sin ítems -> HTTP 422; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  product_id con formato inválido -> HTTP 422; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  Un producto válido + uno inexistente (sin registros parciales) -> HTTP 404; BD sin cambios [pedidos=5 items=7 auditoria=14]
+
+== 4. Restricciones aplicadas directamente en PostgreSQL (cuenta orders_app) ==
+PASS  INSERT de ítem con cantidad 0 (CHECK chk_order_items_quantity) -> rechazado por PostgreSQL; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  INSERT de ítem para un pedido inexistente (FOREIGN KEY) -> rechazado por PostgreSQL; BD sin cambios [pedidos=5 items=7 auditoria=14]
+PASS  INSERT de pedido con rol ADMIN (CHECK chk_orders_customer_role) -> rechazado por PostgreSQL; BD sin cambios [pedidos=5 items=7 auditoria=14]
+
+== 5. Reversión de transacciones ante un fallo ==
+PASS  Pedido + ítem inválido en la misma transacción -> ROLLBACK completo: 0 pedidos, 0 ítems y 0 eventos de auditoría persistidos [pedidos=5 items=7 auditoria=14]
+PASS  Total que no coincide con los ítems (falla al hacer COMMIT) -> ROLLBACK completo: 0 pedidos, 0 ítems y 0 eventos de auditoría persistidos [pedidos=5 items=7 auditoria=14]
+PASS  Pedido sin ítems (falla al hacer COMMIT) -> ROLLBACK completo: 0 pedidos, 0 ítems y 0 eventos de auditoría persistidos [pedidos=5 items=7 auditoria=14]
+
+RESULTADO: TODAS LAS PRUEBAS DE INTEGRIDAD PASARON (20)

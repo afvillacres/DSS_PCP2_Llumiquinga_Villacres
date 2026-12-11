@@ -1,9 +1,8 @@
-SERVICE            STATUS
-orders-db          Up 5 minutes (healthy)
-orders-seed        Exited (0) 4 minutes ago
-orders-service     Up 4 minutes (healthy)
-products-db        Up 5 minutes (healthy)
-products-service   Up 5 minutes (healthy)
-users-db           Up 5 minutes (healthy)
-users-seed         Exited (0) 4 minutes ago
-users-service      Up 5 minutes (healthy)
+orders-db: Up 4 minutes (healthy)
+orders-seed: Exited (0) 3 minutes ago
+orders-service: Up 3 minutes (healthy)
+products-db: Up 4 minutes (healthy)
+products-service: Up 4 minutes (healthy)
+users-db: Up 4 minutes (healthy)
+users-seed: Exited (0) 4 minutes ago
+users-service: Up 4 minutes (healthy)

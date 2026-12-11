@@ -769,6 +769,24 @@ variables de `.env`.
 | **Defensa en profundidad** | Reglas en el backend **y** en PostgreSQL (CHECK, triggers, auditoría append-only). Cada solicitud tiene un `X-Request-Id` que se devuelve, se registra en un log JSON y se propaga a Usuarios y Productos. Los logs no guardan cabeceras, tokens ni cuerpos | `app/core/request_context.py`, `app/db/hardening.py` | `security-principles-test.ps1` |
 | **Shift Left** | En cada `push` y `pull request` GitHub Actions levanta todo y ejecuta las tres suites de pruebas; si una falla, el cambio queda en rojo antes de integrarse. La salida queda como artefacto `evidencias-pruebas` | `.github/workflows/pruebas-seguridad.yml` | Pestaña **Actions** del repositorio |
 
+### 10.2 Pruebas de integridad (seccion 3 del enunciado)
+
+```powershell
+./scripts/integrity-test.ps1
+```
+
+| Caso | Resultado esperado | Estado final verificado |
+| --- | --- | --- |
+| Creacion valida (CLIENTE) | **201**, pedido `PENDIENTE` | +1 pedido y +1 item en `order_db` |
+| Sin token / ADMIN / OPERADOR crean pedido | **401 / 403 / 403** | Pedidos, items y auditoria sin cambios |
+| CLIENTE aprueba; multirrol aprueba su propio pedido | **403** | Sin cambios y el pedido sigue `PENDIENTE` |
+| `unit_price` en el cuerpo, cantidad 0, sin items, `product_id` invalido | **422** | Sin cambios |
+| Un producto valido + uno inexistente | **404** | Sin cambios (sin registros parciales) |
+| INSERT directo: cantidad 0, FK inexistente, rol ADMIN (`orders_app`) | Error de PostgreSQL (CHECK / FK) | Sin cambios |
+| Transaccion con pedido + item invalido | Error y **ROLLBACK** | 0 pedidos, 0 items y 0 eventos de auditoria persistidos |
+| Transaccion con total distinto a la suma de items | Falla al hacer **COMMIT** (trigger diferido) | 0 registros persistidos |
+| Transaccion con pedido sin items | Falla al hacer **COMMIT** | 0 registros persistidos |
+
 Prueba de los principios (con el stack levantado):
 
 ```powershell
@@ -905,7 +923,8 @@ Muestre tambien el INSERT directo con `customer_role = 'ADMIN'` de la seccion
     ├── login.ps1               # Login de dos pasos; lee el codigo de logs
     ├── smoke-test.ps1          # Pruebas E2E + pruebas negativas de BD
     ├── business-rules-test.ps1 # Tampering, multirol, CRUD y BD extra
-    └── security-principles-test.ps1 # Mínimo privilegio en BD + correlación
+    ├── security-principles-test.ps1 # Mínimo privilegio en BD + correlación
+    └── integrity-test.ps1       # Creacion, rechazos con estado de BD, restricciones y rollback
 .github/workflows/pruebas-seguridad.yml  # Shift Left: pruebas en cada push/PR
 ```
 

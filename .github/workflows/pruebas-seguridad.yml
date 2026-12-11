@@ -69,6 +69,13 @@ jobs:
           ./scripts/security-principles-test.ps1 *>&1 | Tee-Object -FilePath evidencias/security-principles-test.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Integridad (creación válida, rechazos con estado de BD, restricciones y rollback)
+        shell: pwsh
+        run: |
+          Start-Sleep -Seconds 65   # respeta el límite de 5 logins por minuto
+          ./scripts/integrity-test.ps1 *>&1 | Tee-Object -FilePath evidencias/integrity-test.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Guardar estado de los contenedores
         if: always()
         run: |
